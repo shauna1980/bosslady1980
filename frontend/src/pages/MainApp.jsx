@@ -6,6 +6,7 @@ import FrameTimeline from '@/components/FrameTimeline';
 import DetectionPanel from '@/components/DetectionPanel';
 import CalibrationControl from '@/components/CalibrationControl';
 import ARViewer from '@/components/ARViewer';
+import RoleSelector from '@/components/RoleSelector';
 import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';
 import { Toaster } from '@/components/ui/sonner';
@@ -22,6 +23,7 @@ const MainApp = () => {
   const [uploading, setUploading] = useState(false);
   const [analysis, setAnalysis] = useState(null);
   const [calibration, setCalibration] = useState(null);
+  const [userRole, setUserRole] = useState(null);
   const fileInputRef = useRef(null);
 
   const handleFileSelect = async (e) => {
@@ -52,15 +54,20 @@ const MainApp = () => {
 
   const handleAnalyzeVideo = async () => {
     if (!videoId) return;
+    
+    if (!userRole) {
+      toast.error('Please select your role first');
+      return;
+    }
 
     setAnalyzing(true);
     toast.info('Analyzing video frames... This may take a few moments');
 
     try {
-      const response = await axios.post(`${API}/analyze-video/${videoId}?max_frames=10`);
+      const response = await axios.post(`${API}/analyze-video/${videoId}?max_frames=10&role=${userRole}`);
       setAnalysis(response.data);
       setFrames(response.data.frames);
-      toast.success(`Analysis complete! Found ${response.data.aggregated_components.unique_components} unique components`);
+      toast.success(`Analysis complete! Found ${response.data.aggregated_components?.unique_components || response.data.total_items || 0} items`);
     } catch (error) {
       console.error('Analysis error:', error);
       toast.error('Failed to analyze video');
@@ -127,6 +134,8 @@ const MainApp = () => {
               PANORAMIC ANALYZER
             </h1>
           </div>
+          
+          {videoId && <RoleSelector onSelectRole={setUserRole} currentRole={userRole} />}
         </div>
 
         <div className="flex items-center gap-2">

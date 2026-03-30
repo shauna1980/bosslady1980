@@ -17,6 +17,7 @@ import base64
 from services.video_processor import extract_frames_from_video
 from services.vision_analyzer import analyze_construction_frame, aggregate_frame_analyses
 from services.property_analyzer import analyze_property_frame
+from services.role_based_analyzer import analyze_frame_by_role, ROLE_CONFIGS
 from services.calibration import calculate_reference_calibration, apply_measurements
 from services.depth_estimator import DepthEstimator, enhance_measurements_with_depth
 from services.visual_search import identify_unknown_item
@@ -225,8 +226,8 @@ async def analyze_single_frame_property(video_id: str, frame_index: int):
         raise HTTPException(status_code=500, detail=f"Error analyzing frame: {str(e)}")
 
 @api_router.post("/analyze-video/{video_id}")
-async def analyze_video(video_id: str, analyze_all: bool = True, max_frames: Optional[int] = None):
-    """Analyze all frames in a video"""
+async def analyze_video(video_id: str, analyze_all: bool = True, max_frames: Optional[int] = None, role: str = "homeowner"):
+    """Analyze all frames in a video with role-based detection"""
     
     try:
         analysis_doc = await db.video_analyses.find_one({"id": video_id})
@@ -245,11 +246,24 @@ async def analyze_video(video_id: str, analyze_all: bool = True, max_frames: Opt
             if not os.path.exists(frame_path):
                 continue
             
-            analysis_result = await analyze_construction_frame(frame_path)
+            # Use role-based analysis
+            analysis_result = await analyze_frame_by_role(frame_path, role=role)
             frame_info["analysis"] = analysis_result
             analyzed_frames.append(frame_info)
         
-        aggregated = aggregate_frame_analyses([f["analysis"] for f in analyzed_frames])
+        # Aggregate results
+        all_items = []
+        for frame in analyzed_frames:
+            if "analysis" in frame and "items" in frame["analysis"]:
+                all_items.extend(frame["analysis"]["items"])
+        
+        aggregated = {
+            "total_frames_analyzed": len(analyzed_frames),
+            "total_items": len(all_items),
+            "unique_components": len(set([item.get("name", "") for item in all_items])),
+            "user_role": role,
+            "role_config": ROLE_CONFIGS.get(role, {})
+        }
         
         await db.video_analyses.update_one(
             {"id": video_id},
@@ -257,6 +271,7 @@ async def analyze_video(video_id: str, analyze_all: bool = True, max_frames: Opt
                 "$set": {
                     "frames": analyzed_frames,
                     "aggregated_components": aggregated,
+                    "user_role": role,
                     "status": "analyzed"
                 }
             }
@@ -266,7 +281,8 @@ async def analyze_video(video_id: str, analyze_all: bool = True, max_frames: Opt
             "video_id": video_id,
             "frames_analyzed": len(analyzed_frames),
             "aggregated_components": aggregated,
-            "frames": analyzed_frames
+            "frames": analyzed_frames,
+            "user_role": role
         }
     
     except HTTPException:
