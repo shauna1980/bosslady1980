@@ -88,6 +88,7 @@ from services.calibration import calculate_reference_calibration, apply_measurem
 from services.depth_estimator import DepthEstimator, enhance_measurements_with_depth
 from services.visual_search import identify_unknown_item
 from services.fixture_compatibility import analyze_fixture_details, check_replacement_compatibility
+from services.utility_locator import lookup_property_utilities
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
@@ -571,6 +572,25 @@ async def check_compatibility(
     
     except Exception as e:
         logging.error(f"Compatibility check error: {str(e)}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+@api_router.post("/lookup-utilities")
+async def lookup_utilities(request: dict):
+    """Look up utility line locations from government/municipal databases"""
+    
+    try:
+        address = request.get("address")
+        project_context = request.get("project_context")
+        
+        if not address:
+            raise HTTPException(status_code=400, detail="Address is required")
+        
+        utility_data = await lookup_property_utilities(address, project_context)
+        
+        return utility_data
+    
+    except Exception as e:
+        logging.error(f"Utility lookup error: {str(e)}")
         raise HTTPException(status_code=500, detail=str(e))
 
 @api_router.post("/identify-unknown/{video_id}/{frame_index}")
