@@ -1,8 +1,10 @@
 import React, { useState, useRef } from 'react';
-import { Plus, Search, Layers } from 'lucide-react';
+import { Plus, Search, Layers, Edit } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import ManualAnnotation from '@/components/ManualAnnotation';
 import SuggestionDialog from '@/components/SuggestionDialog';
+import ItemDetailTooltip from '@/components/ItemDetailTooltip';
+import FrameEditor from '@/components/FrameEditor';
 import axios from 'axios';
 import { toast } from 'sonner';
 
@@ -20,6 +22,7 @@ const EnhancedVideoPlayer = ({ videoId, frame, analysis, calibration, frameIndex
   const [currentBoundingBox, setCurrentBoundingBox] = useState(null);
   const [searching, setSearching] = useState(false);
   const [showDepthOverlay, setShowDepthOverlay] = useState(false);
+  const [showFrameEditor, setShowFrameEditor] = useState(false);
   const containerRef = useRef(null);
 
   if (!frame) {
@@ -120,6 +123,12 @@ const EnhancedVideoPlayer = ({ videoId, frame, analysis, calibration, frameIndex
     setShowAnnotationDialog(true);
   };
 
+  const handleFrameEdit = (modifications) => {
+    console.log('Frame modifications:', modifications);
+    toast.success('Frame edits applied');
+    onAnnotationAdded();
+  };
+
   const handleEnhanceDepth = async () => {
     try {
       const response = await axios.post(`${API}/enhance-with-depth/${videoId}/${frameIndex}`);
@@ -149,7 +158,17 @@ const EnhancedVideoPlayer = ({ videoId, frame, analysis, calibration, frameIndex
           {drawMode ? 'CANCEL DRAW' : 'DRAW BOX'}
         </Button>
 
-        {analysis?.components && analysis.components.length > 0 && (
+        <Button
+          onClick={() => setShowFrameEditor(true)}
+          size="sm"
+          className="bg-[#27272A] hover:bg-[#3F3F46] text-white font-mono text-xs tracking-wider"
+          data-testid="edit-frame-btn"
+        >
+          <Edit className="w-4 h-4 mr-2" />
+          EDIT FRAME
+        </Button>
+
+        {(analysis?.components || analysis?.items) && (analysis.components?.length > 0 || analysis.items?.length > 0) && (
           <Button
             onClick={handleEnhanceDepth}
             size="sm"
@@ -199,10 +218,52 @@ const EnhancedVideoPlayer = ({ videoId, frame, analysis, calibration, frameIndex
         />
       )}
 
-      {/* Existing Bounding Boxes */}
-      {components.length > 0 && (
+      {/* Existing Bounding Boxes with Hover Tooltips */}
+      {((components && components.length > 0) || (analysis?.items && analysis.items.length > 0)) && (
         <div className="absolute inset-0 pointer-events-none">
-          {components.slice(0, 8).map((comp, idx) => {
+          {/* Render property items (new comprehensive inventory) */}
+          {analysis?.items && analysis.items.slice(0, 12).map((item, idx) => {
+            const bbox = item.bounding_box || {};
+            const x = bbox.x || (10 + idx * 7);
+            const y = bbox.y || (15 + idx * 6);
+            const width = bbox.width || 12;
+            const height = bbox.height || 10;
+            const isManual = item.source === 'manual';
+
+            return (
+              <ItemDetailTooltip key={`item-${idx}`} item={item}>
+                <div>
+                  <div
+                    className={`bounding-box ${isManual ? 'border-[#3B82F6]' : ''} pointer-events-auto cursor-pointer`}
+                    style={{
+                      left: `${x}%`,
+                      top: `${y}%`,
+                      width: `${width}%`,
+                      height: `${height}%`
+                    }}
+                    onClick={() => handleComponentClick(item)}
+                    data-testid={`bounding-box-${idx}`}
+                  />
+                  
+                  <div
+                    className="measurement-label pointer-events-auto"
+                    style={{
+                      left: `${x}%`,
+                      top: `${y}%`,
+                      transform: 'translateY(-100%)'
+                    }}
+                    data-testid={`measurement-label-${idx}`}
+                  >
+                    {item.name.toUpperCase()}
+                    {isManual && ' [MANUAL]'}
+                  </div>
+                </div>
+              </ItemDetailTooltip>
+            );
+          })}
+
+          {/* Render construction components (backward compatibility) */}
+          {components && components.slice(0, 8).map((comp, idx) => {
             const bbox = comp.bounding_box || {};
             const x = bbox.x || (10 + idx * 8);
             const y = bbox.y || (15 + idx * 7);
@@ -211,37 +272,37 @@ const EnhancedVideoPlayer = ({ videoId, frame, analysis, calibration, frameIndex
             const isManual = comp.source === 'manual';
 
             return (
-              <div key={idx}>
-                <div
-                  className={`bounding-box ${isManual ? 'border-[#3B82F6]' : ''}`}
-                  style={{
-                    left: `${x}%`,
-                    top: `${y}%`,
-                    width: `${width}%`,
-                    height: `${height}%`,
-                    cursor: 'pointer',
-                    pointerEvents: 'auto'
-                  }}
-                  onClick={() => handleComponentClick(comp)}
-                  data-testid={`bounding-box-${idx}`}
-                />
-                
-                <div
-                  className="measurement-label"
-                  style={{
-                    left: `${x}%`,
-                    top: `${y}%`,
-                    transform: 'translateY(-100%)'
-                  }}
-                  data-testid={`measurement-label-${idx}`}
-                >
-                  {comp.name.toUpperCase()} • {comp.material || 'N/A'}
-                  {comp.depth_enhanced_measurements?.width_inches && (
-                    <> • {comp.depth_enhanced_measurements.width_inches}"</>
-                  )}
-                  {isManual && ' [MANUAL]'}
+              <ItemDetailTooltip key={`comp-${idx}`} item={comp}>
+                <div>
+                  <div
+                    className={`bounding-box ${isManual ? 'border-[#3B82F6]' : ''} pointer-events-auto cursor-pointer`}
+                    style={{
+                      left: `${x}%`,
+                      top: `${y}%`,
+                      width: `${width}%`,
+                      height: `${height}%`
+                    }}
+                    onClick={() => handleComponentClick(comp)}
+                    data-testid={`bounding-box-comp-${idx}`}
+                  />
+                  
+                  <div
+                    className="measurement-label pointer-events-auto"
+                    style={{
+                      left: `${x}%`,
+                      top: `${y}%`,
+                      transform: 'translateY(-100%)'
+                    }}
+                    data-testid={`measurement-label-comp-${idx}`}
+                  >
+                    {comp.name.toUpperCase()} • {comp.material || 'N/A'}
+                    {comp.depth_enhanced_measurements?.width_inches && (
+                      <> • {comp.depth_enhanced_measurements.width_inches}"</>
+                    )}
+                    {isManual && ' [MANUAL]'}
+                  </div>
                 </div>
-              </div>
+              </ItemDetailTooltip>
             );
           })}
         </div>
@@ -287,6 +348,14 @@ const EnhancedVideoPlayer = ({ videoId, frame, analysis, calibration, frameIndex
           onAccept={handleAcceptSuggestion}
           onReject={handleRejectSuggestion}
           onEdit={handleCustomEdit}
+        />
+      )}
+
+      {showFrameEditor && (
+        <FrameEditor
+          frame={frame}
+          onSave={handleFrameEdit}
+          onClose={() => setShowFrameEditor(false)}
         />
       )}
     </div>

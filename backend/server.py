@@ -16,6 +16,7 @@ import base64
 
 from services.video_processor import extract_frames_from_video
 from services.vision_analyzer import analyze_construction_frame, aggregate_frame_analyses
+from services.property_analyzer import analyze_property_frame
 from services.calibration import calculate_reference_calibration, apply_measurements
 from services.depth_estimator import DepthEstimator, enhance_measurements_with_depth
 from services.visual_search import identify_unknown_item
@@ -138,6 +139,70 @@ async def analyze_single_frame(video_id: str, frame_index: int):
             raise HTTPException(status_code=404, detail="Frame file not found")
         
         analysis_result = await analyze_construction_frame(frame_path)
+        
+        frame_info["analysis"] = analysis_result
+        frames[frame_index] = frame_info
+        
+        await db.video_analyses.update_one(
+            {"id": video_id},
+            {"$set": {"frames": frames}}
+        )
+        
+        return {
+            "video_id": video_id,
+            "frame_index": frame_index,
+            "analysis": analysis_result
+        }
+    
+    except HTTPException:
+        raise
+    except Exception as e:
+        logging.error(f"Error analyzing frame: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Error analyzing frame: {str(e)}")
+
+@api_router.post("/analyze-frame-property/{video_id}/{frame_index}")
+async def analyze_single_frame_property(video_id: str, frame_index: int):
+    """Analyze a single frame for ALL property items (furniture, appliances, decor, etc.)"""
+    
+    try:
+        analysis_doc = await db.video_analyses.find_one({"id": video_id})
+        
+        if not analysis_doc:
+            raise HTTPException(status_code=404, detail="Video analysis not found")
+        
+        frames = analysis_doc.get("frames", [])
+        
+        if frame_index >= len(frames):
+            raise HTTPException(status_code=404, detail="Frame not found")
+        
+        frame_info = frames[frame_index]
+        frame_path = frame_info["frame_path"]
+        
+        if not os.path.exists(frame_path):
+            raise HTTPException(status_code=404, detail="Frame file not found")
+        
+        analysis_result = await analyze_property_frame(frame_path, include_all_items=True)
+        
+        frame_info["analysis"] = analysis_result
+        frames[frame_index] = frame_info
+        
+        await db.video_analyses.update_one(
+            {"id": video_id},
+            {"$set": {"frames": frames}}
+        )
+        
+        return {
+            "video_id": video_id,
+            "frame_index": frame_index,
+            "analysis": analysis_result
+        }
+    
+    except HTTPException:
+        raise
+    except Exception as e:
+        logging.error(f"Error analyzing frame: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Error analyzing frame: {str(e)}")
+
         
         frame_info["analysis"] = analysis_result
         frames[frame_index] = frame_info
