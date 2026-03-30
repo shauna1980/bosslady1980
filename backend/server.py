@@ -89,6 +89,7 @@ from services.depth_estimator import DepthEstimator, enhance_measurements_with_d
 from services.visual_search import identify_unknown_item
 from services.fixture_compatibility import analyze_fixture_details, check_replacement_compatibility
 from services.utility_locator import lookup_property_utilities
+from services.property_intelligence import get_comprehensive_property_report, generate_property_summary
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
@@ -592,6 +593,30 @@ async def lookup_utilities(request: dict):
     except Exception as e:
         logging.error(f"Utility lookup error: {str(e)}")
         raise HTTPException(status_code=500, detail=str(e))
+
+
+@api_router.post("/property-intelligence")
+async def property_intelligence_report(request: dict):
+    """Generate comprehensive property intelligence report for real estate purposes"""
+    
+    try:
+        address = request.get("address")
+        
+        if not address:
+            raise HTTPException(status_code=400, detail="Address is required")
+        
+        report = await get_comprehensive_property_report(address)
+        summary = generate_property_summary(report)
+        
+        return {
+            "report": report,
+            "summary": summary
+        }
+    
+    except Exception as e:
+        logging.error(f"Property intelligence error: {str(e)}")
+        raise HTTPException(status_code=500, detail=str(e))
+
 
 @api_router.post("/identify-unknown/{video_id}/{frame_index}")
 async def identify_unknown(
