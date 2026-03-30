@@ -1,34 +1,65 @@
-.App-logo {
-    height: 40vmin;
-    pointer-events: none;
+.App {
+  height: 100vh;
+  overflow: hidden;
 }
 
-@media (prefers-reduced-motion: no-preference) {
-    .App-logo {
-        animation: App-logo-spin infinite 20s linear;
-    }
+.bounding-box {
+  position: absolute;
+  border: 2px solid #FFD60A;
+  background: rgba(255, 214, 10, 0.1);
+  box-shadow: 0 0 15px rgba(255, 214, 10, 0.3);
+  pointer-events: none;
+  transition: opacity 200ms ease-out;
 }
 
-.App-header {
-    background-color: #0f0f10;
-    min-height: 100vh;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    font-size: calc(10px + 2vmin);
-    color: white;
+.measurement-label {
+  position: absolute;
+  background: #FFD60A;
+  color: #000;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  padding: 2px 8px;
+  white-space: nowrap;
+  font-weight: 600;
+  letter-spacing: 0.02em;
 }
 
-.App-link {
-    color: #61dafb;
+.video-overlay-container {
+  position: relative;
+  width: 100%;
+  height: 100%;
 }
 
-@keyframes App-logo-spin {
-    from {
-        transform: rotate(0deg);
-    }
-    to {
-        transform: rotate(360deg);
-    }
+.frame-thumb {
+  transition: all 200ms ease-out;
+}
+
+.frame-thumb:hover {
+  border-color: #FFD60A;
+}
+
+.material-tag {
+  font-family: 'JetBrains Mono', monospace;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.grid-pattern {
+  background-image: 
+    linear-gradient(rgba(255, 214, 10, 0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 214, 10, 0.03) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+@keyframes pulse-border {
+  0%, 100% {
+    box-shadow: 0 0 15px rgba(255, 214, 10, 0.3);
+  }
+  50% {
+    box-shadow: 0 0 25px rgba(255, 214, 10, 0.5);
+  }
+}
+
+.animate-pulse-border {
+  animation: pulse-border 2s ease-in-out infinite;
 }
