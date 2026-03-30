@@ -3,15 +3,9 @@ import base64
 import json
 import logging
 from typing import Dict, List, Any
-from openai import OpenAI
+from emergentintegrations.llm.chat import LlmChat, UserMessage, ImageContent
 
 logger = logging.getLogger(__name__)
-
-def get_openai_client():
-    api_key = os.environ.get("OPENAI_API_KEY")
-    if not api_key:
-        raise ValueError("OPENAI_API_KEY environment variable not set")
-    return OpenAI(api_key=api_key)
 
 CONSTRUCTION_TAXONOMY = {
     "STRUCTURAL": ["beam", "column", "wall", "foundation", "rebar", "plate", "joist", "truss"],
@@ -26,9 +20,9 @@ MATERIAL_TYPES = [
     "insulation", "aluminum", "copper", "pvc", "metal", "composite"
 ]
 
-def analyze_construction_frame(image_path: str) -> Dict[str, Any]:
+async def analyze_construction_frame(image_path: str) -> Dict[str, Any]:
     """
-    Analyze a construction frame for components and materials using GPT-5.2 Vision.
+    Analyze a construction frame for components and materials using GPT-4o Vision via Emergent LLM.
     
     Args:
         image_path: Path to the frame image
@@ -38,7 +32,9 @@ def analyze_construction_frame(image_path: str) -> Dict[str, Any]:
     """
     
     try:
-        client = get_openai_client()
+        api_key = os.environ.get("OPENAI_API_KEY")
+        if not api_key:
+            raise ValueError("OPENAI_API_KEY environment variable not set")
         
         with open(image_path, "rb") as image_file:
             image_data = base64.standard_b64encode(image_file.read()).decode("utf-8")
@@ -83,31 +79,18 @@ Format your response as JSON with this structure:
 
 Provide comprehensive analysis of ALL visible structural elements, MEP systems, and building components."""
         
-        response = client.chat.completions.create(
-            model="gpt-4o",  # Using gpt-4o as it supports vision
-            max_tokens=3000,
-            messages=[
-                {
-                    "role": "user",
-                    "content": [
-                        {
-                            "type": "image_url",
-                            "image_url": {
-                                "url": f"data:image/jpeg;base64,{image_data}",
-                                "detail": "high"
-                            }
-                        },
-                        {
-                            "type": "text",
-                            "text": prompt
-                        }
-                    ],
-                }
-            ],
-            temperature=0.3
+        chat = LlmChat(
+            api_key=api_key,
+            session_id="construction_analysis",
+            system_message="You are a construction analysis AI expert."
         )
         
-        response_text = response.choices[0].message.content
+        user_message = UserMessage(
+            text=prompt,
+            file_contents=[ImageContent(image_data)]
+        )
+        
+        response_text = await chat.send_message(user_message)
         
         try:
             analysis = json.loads(response_text)

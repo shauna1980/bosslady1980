@@ -134,7 +134,7 @@ async def analyze_single_frame(video_id: str, frame_index: int):
         if not os.path.exists(frame_path):
             raise HTTPException(status_code=404, detail="Frame file not found")
         
-        analysis_result = analyze_construction_frame(frame_path)
+        analysis_result = await analyze_construction_frame(frame_path)
         
         frame_info["analysis"] = analysis_result
         frames[frame_index] = frame_info
@@ -177,7 +177,7 @@ async def analyze_video(video_id: str, analyze_all: bool = True, max_frames: Opt
             if not os.path.exists(frame_path):
                 continue
             
-            analysis_result = analyze_construction_frame(frame_path)
+            analysis_result = await analyze_construction_frame(frame_path)
             frame_info["analysis"] = analysis_result
             analyzed_frames.append(frame_info)
         
