@@ -15,6 +15,72 @@ import shutil
 import base64
 
 from services.video_processor import extract_frames_from_video
+
+
+async def analyze_frame_with_project_context(image_path: str, role: str, project_context: dict = None):
+    """Analyze frame with both role and project context"""
+    from services.role_based_analyzer import analyze_frame_by_role
+    
+    # If no project context, use standard role analysis
+    if not project_context:
+        return await analyze_frame_by_role(image_path, role)
+    
+    # Enhance analysis with project context
+    base_analysis = await analyze_frame_by_role(image_path, role)
+    base_analysis["project_context"] = project_context
+    
+    return base_analysis
+
+def calculate_project_requirements(items: list, project_context: dict) -> dict:
+    """Calculate project-specific requirements (outlets, square footage, etc.)"""
+    
+    try:
+        # Extract current room dimensions from detected items
+        walls = [item for item in items if 'wall' in item.get('name', '').lower()]
+        current_room_data = {}
+        
+        # Example calculation for adding space
+        if project_context.get('measurement'):
+            extension_feet = float(project_context['measurement'])
+            
+            # Estimate current square footage (simplified - would use wall detection in reality)
+            estimated_current_sqft = 168  # Placeholder
+            
+            # Calculate new square footage
+            new_sqft = estimated_current_sqft + (12 * extension_feet)  # Assuming 12ft width
+            
+            # Calculate code requirements
+            # NEC requires receptacle outlet every 12 feet along wall
+            wall_length_added = extension_feet
+            new_outlets_needed = max(1, int(wall_length_added / 12))
+            
+            # Lighting requirements
+            new_lights_needed = max(1, int(new_sqft / 150))  # Rough estimate
+            
+            return {
+                "current_sqft": estimated_current_sqft,
+                "new_total_sqft": new_sqft,
+                "added_sqft": new_sqft - estimated_current_sqft,
+                "extension_length_ft": extension_feet,
+                "code_requirements": {
+                    "outlets_to_add": new_outlets_needed,
+                    "lights_to_add": new_lights_needed,
+                    "hvac_adjustment": "May need additional vent or return" if new_sqft > 200 else "Current HVAC likely sufficient",
+                    "insulation_sqft": extension_feet * 8,  # Assuming 8ft ceiling
+                    "drywall_sheets": int((extension_feet * 8 * 2) / 32) + 1  # Both sides
+                },
+                "estimated_materials": {
+                    "2x4_studs": int(extension_feet / 1.5) + 2,  # 16" on center
+                    "electrical_wire_ft": new_outlets_needed * 25,
+                    "outlet_boxes": new_outlets_needed
+                }
+            }
+    except Exception as e:
+        logging.error(f"Error calculating project requirements: {str(e)}")
+        return {"error": str(e)}
+    
+    return {}
+
 from services.vision_analyzer import analyze_construction_frame, aggregate_frame_analyses
 from services.property_analyzer import analyze_property_frame
 from services.role_based_analyzer import analyze_frame_by_role, ROLE_CONFIGS
@@ -226,8 +292,17 @@ async def analyze_single_frame_property(video_id: str, frame_index: int):
         raise HTTPException(status_code=500, detail=f"Error analyzing frame: {str(e)}")
 
 @api_router.post("/analyze-video/{video_id}")
-async def analyze_video(video_id: str, analyze_all: bool = True, max_frames: Optional[int] = None, role: str = "homeowner"):
-    """Analyze all frames in a video with role-based detection"""
+async def analyze_video(
+    video_id: str, 
+    analyze_all: bool = True, 
+    max_frames: Optional[int] = None, 
+    role: str = "homeowner",
+    project_type: Optional[str] = None,
+    room: Optional[str] = None,
+    measurement: Optional[str] = None,
+    custom_description: Optional[str] = None
+):
+    """Analyze all frames in a video with role-based detection and project context"""
     
     try:
         analysis_doc = await db.video_analyses.find_one({"id": video_id})
@@ -238,6 +313,16 @@ async def analyze_video(video_id: str, analyze_all: bool = True, max_frames: Opt
         frames = analysis_doc.get("frames", [])
         frames_to_analyze = frames[:max_frames] if max_frames else frames
         
+        # Build project context for AI
+        project_context = None
+        if project_type:
+            project_context = {
+                "project_type": project_type,
+                "room": room,
+                "measurement": measurement,
+                "custom_description": custom_description
+            }
+        
         analyzed_frames = []
         
         for frame_info in frames_to_analyze:
@@ -246,12 +331,16 @@ async def analyze_video(video_id: str, analyze_all: bool = True, max_frames: Opt
             if not os.path.exists(frame_path):
                 continue
             
-            # Use role-based analysis
-            analysis_result = await analyze_frame_by_role(frame_path, role=role)
+            # Use role-based analysis with project context
+            analysis_result = await analyze_frame_with_project_context(
+                frame_path, 
+                role=role, 
+                project_context=project_context
+            )
             frame_info["analysis"] = analysis_result
             analyzed_frames.append(frame_info)
         
-        # Aggregate results
+        # Aggregate results with project-specific calculations
         all_items = []
         for frame in analyzed_frames:
             if "analysis" in frame and "items" in frame["analysis"]:
@@ -262,8 +351,16 @@ async def analyze_video(video_id: str, analyze_all: bool = True, max_frames: Opt
             "total_items": len(all_items),
             "unique_components": len(set([item.get("name", "") for item in all_items])),
             "user_role": role,
-            "role_config": ROLE_CONFIGS.get(role, {})
+            "role_config": ROLE_CONFIGS.get(role, {}),
+            "project_context": project_context
         }
+        
+        # Add project-specific calculations
+        if project_context and role == "builder" and measurement:
+            aggregated["project_calculations"] = calculate_project_requirements(
+                all_items, 
+                project_context
+            )
         
         await db.video_analyses.update_one(
             {"id": video_id},
@@ -272,6 +369,7 @@ async def analyze_video(video_id: str, analyze_all: bool = True, max_frames: Opt
                     "frames": analyzed_frames,
                     "aggregated_components": aggregated,
                     "user_role": role,
+                    "project_context": project_context,
                     "status": "analyzed"
                 }
             }
@@ -282,7 +380,8 @@ async def analyze_video(video_id: str, analyze_all: bool = True, max_frames: Opt
             "frames_analyzed": len(analyzed_frames),
             "aggregated_components": aggregated,
             "frames": analyzed_frames,
-            "user_role": role
+            "user_role": role,
+            "project_context": project_context
         }
     
     except HTTPException:

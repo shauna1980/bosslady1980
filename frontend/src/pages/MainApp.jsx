@@ -7,6 +7,7 @@ import DetectionPanel from '@/components/DetectionPanel';
 import CalibrationControl from '@/components/CalibrationControl';
 import ARViewer from '@/components/ARViewer';
 import RoleSelector from '@/components/RoleSelector';
+import ProjectDefinition from '@/components/ProjectDefinition';
 import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';
 import { Toaster } from '@/components/ui/sonner';
@@ -24,6 +25,8 @@ const MainApp = () => {
   const [analysis, setAnalysis] = useState(null);
   const [calibration, setCalibration] = useState(null);
   const [userRole, setUserRole] = useState(null);
+  const [projectContext, setProjectContext] = useState(null);
+  const [showProjectDialog, setShowProjectDialog] = useState(false);
   const fileInputRef = useRef(null);
 
   const handleFileSelect = async (e) => {
@@ -60,14 +63,48 @@ const MainApp = () => {
       return;
     }
 
+    // Show project definition dialog
+    setShowProjectDialog(true);
+  };
+
+  const handleProjectDefined = async (context) => {
+    setProjectContext(context);
+    setShowProjectDialog(false);
+    
+    // Start analysis with project context
+    await performAnalysis(context);
+  };
+
+  const handleSkipProject = async () => {
+    setShowProjectDialog(false);
+    // Analyze without project context
+    await performAnalysis(null);
+  };
+
+  const performAnalysis = async (context) => {
     setAnalyzing(true);
-    toast.info('Analyzing video frames... This may take a few moments');
+    toast.info('Analyzing video with project context... This may take a few moments');
 
     try {
-      const response = await axios.post(`${API}/analyze-video/${videoId}?max_frames=10&role=${userRole}`);
+      const params = new URLSearchParams({
+        max_frames: '10',
+        role: userRole
+      });
+
+      if (context) {
+        params.append('project_type', context.projectType);
+        if (context.room) params.append('room', context.room);
+        if (context.measurement) params.append('measurement', context.measurement);
+        if (context.customDescription) params.append('custom_description', context.customDescription);
+      }
+
+      const response = await axios.post(`${API}/analyze-video/${videoId}?${params.toString()}`);
       setAnalysis(response.data);
       setFrames(response.data.frames);
-      toast.success(`Analysis complete! Found ${response.data.aggregated_components?.unique_components || response.data.total_items || 0} items`);
+      
+      const itemCount = response.data.aggregated_components?.total_items || 
+                       response.data.aggregated_components?.unique_components || 0;
+      toast.success(`Analysis complete! Found ${itemCount} ${userRole}-relevant items`);
     } catch (error) {
       console.error('Analysis error:', error);
       toast.error('Failed to analyze video');
@@ -266,6 +303,15 @@ const MainApp = () => {
           )}
         </div>
       </div>
+
+      {/* Project Definition Dialog */}
+      {showProjectDialog && userRole && (
+        <ProjectDefinition
+          userRole={userRole}
+          onDefineProject={handleProjectDefined}
+          onSkip={handleSkipProject}
+        />
+      )}
     </div>
   );
 };
