@@ -1,10 +1,11 @@
 import React, { useState, useRef } from 'react';
 import axios from 'axios';
 import { Upload, Play, Download, Ruler, Video, FileText, Loader2, AlertCircle } from 'lucide-react';
-import VideoPlayer from '@/components/VideoPlayer';
+import VideoPlayer from '@/components/EnhancedVideoPlayer';
 import FrameTimeline from '@/components/FrameTimeline';
 import DetectionPanel from '@/components/DetectionPanel';
 import CalibrationControl from '@/components/CalibrationControl';
+import ARViewer from '@/components/ARViewer';
 import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';
 import { Toaster } from '@/components/ui/sonner';
@@ -96,6 +97,18 @@ const MainApp = () => {
     a.click();
     URL.revokeObjectURL(url);
     toast.success('Report downloaded');
+  };
+
+  const handleAnnotationAdded = async () => {
+    // Refresh analysis data
+    try {
+      const response = await axios.get(`${API}/analysis/${videoId}`);
+      setFrames(response.data.frames);
+      setAnalysis({ ...analysis, frames: response.data.frames });
+      toast.success('Annotation added successfully');
+    } catch (error) {
+      console.error('Refresh error:', error);
+    }
   };
 
   const currentFrameData = frames[currentFrame];
@@ -203,9 +216,12 @@ const MainApp = () => {
               </div>
             ) : (
               <VideoPlayer
+                videoId={videoId}
                 frame={currentFrameData}
                 analysis={currentAnalysis}
                 calibration={calibration}
+                frameIndex={currentFrame}
+                onAnnotationAdded={handleAnnotationAdded}
               />
             )}
           </div>
@@ -225,6 +241,7 @@ const MainApp = () => {
           {analysis ? (
             <>
               <CalibrationControl onApplyCalibration={handleApplyCalibration} />
+              <ARViewer videoId={videoId} analysisData={analysis} />
               <DetectionPanel
                 analysis={currentAnalysis}
                 aggregated={analysis?.aggregated_components}

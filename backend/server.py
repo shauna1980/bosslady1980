@@ -12,10 +12,13 @@ import uuid
 from datetime import datetime, timezone
 import tempfile
 import shutil
+import base64
 
 from services.video_processor import extract_frames_from_video
 from services.vision_analyzer import analyze_construction_frame, aggregate_frame_analyses
 from services.calibration import calculate_reference_calibration, apply_measurements
+from services.depth_estimator import DepthEstimator, enhance_measurements_with_depth
+from services.visual_search import identify_unknown_item
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
@@ -243,6 +246,229 @@ async def apply_measurements_to_analysis(video_id: str, calibration: Dict[str, A
     try:
         analysis_doc = await db.video_analyses.find_one({"id": video_id})
         
+        if not analysis_doc:
+            raise HTTPException(status_code=404, detail="Analysis not found")
+        
+        frames = analysis_doc.get("frames", [])
+        
+        for frame_info in frames:
+            if "analysis" in frame_info:
+                frame_info["analysis"] = apply_measurements(
+                    frame_info["analysis"],
+                    calibration
+                )
+        
+        await db.video_analyses.update_one(
+            {"id": video_id},
+            {
+                "$set": {
+                    "frames": frames,
+                    "calibration": calibration
+                }
+            }
+        )
+        
+        return {"message": "Measurements applied successfully", "video_id": video_id}
+    
+    except HTTPException:
+        raise
+    except Exception as e:
+        logging.error(f"Error applying measurements: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Error applying measurements: {str(e)}")
+
+class ManualAnnotation(BaseModel):
+    component_name: str
+    category: str
+    material: str
+    condition: str
+    bounding_box: Dict[str, float]
+    user_notes: Optional[str] = None
+    voice_input: Optional[str] = None
+
+class UnknownItemRequest(BaseModel):
+    frame_id: str
+    bounding_box: Dict[str, float]
+    user_description: Optional[str] = None
+
+@api_router.post("/manual-annotation/{video_id}/{frame_index}")
+async def add_manual_annotation(
+    video_id: str,
+    frame_index: int,
+    annotation: ManualAnnotation
+):
+    """Add or update manual annotation for a component"""
+    
+    try:
+        analysis_doc = await db.video_analyses.find_one({"id": video_id})
+        
+        if not analysis_doc:
+            raise HTTPException(status_code=404, detail="Video analysis not found")
+        
+        frames = analysis_doc.get("frames", [])
+        
+        if frame_index >= len(frames):
+            raise HTTPException(status_code=404, detail="Frame not found")
+        
+        frame = frames[frame_index]
+        
+        if "analysis" not in frame:
+            frame["analysis"] = {"components": [], "scene_description": "", "analysis_confidence": 0.5}
+        
+        # Add manual annotation to components
+        manual_component = {
+            "name": annotation.component_name,
+            "category": annotation.category,
+            "material": annotation.material,
+            "condition": annotation.condition,
+            "bounding_box": annotation.bounding_box,
+            "confidence": 1.0,
+            "source": "manual",
+            "user_notes": annotation.user_notes,
+            "voice_input": annotation.voice_input
+        }
+        
+        frame["analysis"]["components"].append(manual_component)
+        
+        await db.video_analyses.update_one(
+            {"id": video_id},
+            {"$set": {"frames": frames}}
+        )
+        
+        return {
+            "message": "Manual annotation added successfully",
+            "component": manual_component
+        }
+    
+    except HTTPException:
+        raise
+    except Exception as e:
+        logging.error(f"Error adding manual annotation: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Error adding manual annotation: {str(e)}")
+
+@api_router.post("/identify-unknown/{video_id}/{frame_index}")
+async def identify_unknown(
+    video_id: str,
+    frame_index: int,
+    request: UnknownItemRequest
+):
+    """Identify an unknown item using visual search"""
+    
+    try:
+        analysis_doc = await db.video_analyses.find_one({"id": video_id})
+        
+        if not analysis_doc:
+            raise HTTPException(status_code=404, detail="Video analysis not found")
+        
+        frames = analysis_doc.get("frames", [])
+        
+        if frame_index >= len(frames):
+            raise HTTPException(status_code=404, detail="Frame not found")
+        
+        frame_info = frames[frame_index]
+        frame_path = frame_info["frame_path"]
+        
+        if not os.path.exists(frame_path):
+            raise HTTPException(status_code=404, detail="Frame file not found")
+        
+        # Use visual search to identify item
+        result = await identify_unknown_item(frame_path, request.user_description)
+        
+        return {
+            "video_id": video_id,
+            "frame_index": frame_index,
+            "suggestions": result.get("suggestions", []),
+            "method": result.get("method"),
+            "requires_confirmation": True
+        }
+    
+    except HTTPException:
+        raise
+    except Exception as e:
+        logging.error(f"Error identifying unknown item: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Error identifying unknown item: {str(e)}")
+
+@api_router.post("/enhance-with-depth/{video_id}/{frame_index}")
+async def enhance_with_depth(video_id: str, frame_index: int):
+    """Enhance measurements using depth estimation"""
+    
+    try:
+        analysis_doc = await db.video_analyses.find_one({"id": video_id})
+        
+        if not analysis_doc:
+            raise HTTPException(status_code=404, detail="Video analysis not found")
+        
+        frames = analysis_doc.get("frames", [])
+        
+        if frame_index >= len(frames):
+            raise HTTPException(status_code=404, detail="Frame not found")
+        
+        frame_info = frames[frame_index]
+        frame_path = frame_info["frame_path"]
+        
+        if not os.path.exists(frame_path):
+            raise HTTPException(status_code=404, detail="Frame file not found")
+        
+        if "analysis" not in frame_info or "components" not in frame_info["analysis"]:
+            raise HTTPException(status_code=400, detail="No components to enhance")
+        
+        # Enhance with depth
+        enhanced_components = enhance_measurements_with_depth(
+            frame_info["analysis"]["components"],
+            frame_path
+        )
+        
+        frame_info["analysis"]["components"] = enhanced_components
+        frame_info["analysis"]["depth_enhanced"] = True
+        
+        await db.video_analyses.update_one(
+            {"id": video_id},
+            {"$set": {"frames": frames}}
+        )
+        
+        return {
+            "message": "Measurements enhanced with depth data",
+            "components": enhanced_components
+        }
+    
+    except HTTPException:
+        raise
+    except Exception as e:
+        logging.error(f"Error enhancing with depth: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Error enhancing with depth: {str(e)}")
+
+@api_router.post("/generate-ar-marker/{video_id}")
+async def generate_ar_marker(video_id: str):
+    """Generate QR code marker for AR visualization"""
+    
+    try:
+        import qrcode
+        from io import BytesIO
+        
+        # Generate QR code with AR viewer URL
+        ar_url = f"https://panorama-annotator.preview.emergentagent.com/ar-view/{video_id}"
+        
+        qr = qrcode.QRCode(version=1, box_size=10, border=4)
+        qr.add_data(ar_url)
+        qr.make(fit=True)
+        
+        img = qr.make_image(fill_color="black", back_color="white")
+        
+        buffer = BytesIO()
+        img.save(buffer, format="PNG")
+        buffer.seek(0)
+        
+        qr_base64 = base64.standard_b64encode(buffer.getvalue()).decode("utf-8")
+        
+        return {
+            "qr_code": f"data:image/png;base64,{qr_base64}",
+            "ar_url": ar_url,
+            "video_id": video_id
+        }
+    
+    except Exception as e:
+        logging.error(f"Error generating AR marker: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Error generating AR marker: {str(e)}")
+
         if not analysis_doc:
             raise HTTPException(status_code=404, detail="Analysis not found")
         
