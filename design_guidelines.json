@@ -1,0 +1,102 @@
+{
+  "theme": "dark",
+  "archetype": "Swiss & High-Contrast",
+  "archetype_reasoning": "Construction and engineering apps need authority, clarity, and precision. A dark mode Swiss/Brutalist theme with high contrast (yellow/blue accents) emulates CAD software, blueprints, and measuring tools.",
+  "colors": {
+    "background": "#09090B",
+    "surface_1": "#18181B",
+    "surface_2": "#27272A",
+    "primary": "#FFD60A",
+    "primary_hover": "#E6C109",
+    "secondary": "#3B82F6",
+    "accent_red": "#EF4444",
+    "text_primary": "#FFFFFF",
+    "text_secondary": "#A1A1AA",
+    "border": "#27272A",
+    "glass_bg": "rgba(24, 24, 27, 0.7)",
+    "glass_border": "rgba(255, 255, 255, 0.1)"
+  },
+  "typography": {
+    "banned_fonts": ["Inter for headings", "Roboto", "Open Sans"],
+    "headings": "Cabinet Grotesk, sans-serif",
+    "body": "Outfit, sans-serif",
+    "data_mono": "JetBrains Mono, monospace",
+    "hierarchy": {
+      "h1": "text-4xl sm:text-5xl tracking-tighter font-black",
+      "h2": "text-2xl sm:text-3xl tracking-tight font-bold",
+      "h3": "text-xl sm:text-2xl tracking-tight font-bold",
+      "h4": "text-lg font-medium",
+      "body": "text-sm text-text_secondary leading-relaxed",
+      "overline": "text-[10px] tracking-[0.2em] uppercase font-bold text-text_secondary"
+    },
+    "font_install_instructions": "Add Google Fonts imports for Outfit and JetBrains Mono in index.css. For Cabinet Grotesk, use Fontshare API or fallback to Space Grotesk if unavailable, but ensure it's a wide, architectural sans."
+  },
+  "layout_spacing": {
+    "grid_system": "MODE B: CONTROL ROOM. Dense, 100vh app view. Use grid-cols-12 gap-px bg-border to create 1px grid lines between sections.",
+    "padding_scale": "p-4, p-6, p-8",
+    "border_radius": "rounded-none",
+    "border_style": "1px solid #27272A. Use 'Technical Grid' pattern."
+  },
+  "components": {
+    "video_player": {
+      "container": "relative w-full aspect-[21/9] bg-black overflow-hidden group border border-border",
+      "bounding_box": "absolute border-2 border-primary bg-primary/10 shadow-[0_0_15px_rgba(255,214,10,0.3)]",
+      "measurement_label": "absolute top-0 left-0 -translate-y-full bg-primary text-black font-data_mono text-xs px-2 py-0.5 whitespace-nowrap"
+    },
+    "timeline_viewer": {
+      "container": "flex overflow-x-auto gap-2 p-4 bg-surface_1 custom-scrollbar border-t border-border",
+      "frame": "h-16 w-28 bg-surface_2 border border-border flex-shrink-0 relative cursor-pointer hover:border-primary transition-colors",
+      "active_frame": "border-primary ring-1 ring-primary"
+    },
+    "detection_table": {
+      "table": "w-full text-left text-sm",
+      "th": "pb-2 font-data_mono uppercase text-xs text-text_secondary border-b border-border font-normal",
+      "td": "py-3 border-b border-border/50 font-data_mono",
+      "tr": "hover:bg-surface_2/50 cursor-default"
+    },
+    "material_tag": {
+      "base": "inline-flex px-1.5 py-0.5 text-[10px] font-data_mono uppercase tracking-wider",
+      "concrete": "bg-zinc-800 text-zinc-300 border border-zinc-700",
+      "wood": "bg-[#451A03] text-[#F59E0B] border border-[#78350F]",
+      "steel": "bg-[#1E3A8A] text-[#60A5FA] border border-[#1E40AF]",
+      "glass": "bg-[#083344] text-[#22D3EE] border border-[#164E63]",
+      "hvac": "bg-[#4C1D95] text-[#A78BFA] border border-[#5B21B6]",
+      "electrical": "bg-[#713F12] text-[#FACC15] border border-[#854D0E]",
+      "plumbing": "bg-[#064E3B] text-[#34D399] border border-[#065F46]"
+    },
+    "panels": {
+      "sidebar": "bg-background flex flex-col h-full overflow-y-auto custom-scrollbar border-l border-border",
+      "toolbar": "bg-surface_1 flex items-center justify-between p-4 border-b border-border"
+    }
+  },
+  "motion": {
+    "hover_state": "transition-all duration-200 ease-out",
+    "focus_state": "focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary focus-visible:ring-offset-0",
+    "overlay_entrance": "animate-in fade-in zoom-in-95 duration-200"
+  },
+  "icons": {
+    "library": "lucide-react",
+    "style": "stroke-width 1.5. Colors: text_secondary by default, primary for active/selected."
+  },
+  "media": {
+    "hero_bg": "https://images.unsplash.com/photo-1742415106102-77bbfe14b872?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NDk1ODB8MHwxfHNlYXJjaHwxfHxibHVlcHJpbnQlMjBhcmNoaXRlY3R1cmV8ZW58MHx8fHwxNzc0ODcwODQwfDA&ixlib=rb-4.1.0&q=85",
+    "video_panoramic_placeholder": "https://images.unsplash.com/photo-1767350498906-8b3a4c1b3814?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NTYxODl8MHwxfHNlYXJjaHwxfHxjb25zdHJ1Y3Rpb24lMjBzaXRlJTIwcGFub3JhbWljfGVufDB8fHx8MTc3NDg3MDgzOXww&ixlib=rb-4.1.0&q=85",
+    "frame_thumb_1": "https://images.pexels.com/photos/15532135/pexels-photo-15532135.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+    "frame_thumb_2": "https://images.pexels.com/photos/392031/pexels-photo-392031.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+    "blueprint_texture": "https://images.unsplash.com/photo-1721244653757-b76cc4679dfb?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NDk1ODB8MHwxfHNlYXJjaHwyfHxibHVlcHJpbnQlMjBhcmNoaXRlY3R1cmV8ZW58MHx8fHwxNzc0ODcwODQwfDA&ixlib=rb-4.1.0&q=85"
+  },
+  "instructions_to_main_agent": [
+    "Use standard HTML/Tailwind for the main layout. Construct a 100vh 'Control Room' grid layout.",
+    "The left side (or main area) should feature the panoramic video player taking up the bulk of the screen. Underneath it, place the horizontal frame-by-frame viewer.",
+    "The right side should be a fixed-width sidebar containing the Object Detection list, Material classification data, and Reference Object Scaling controls.",
+    "Implement the 'Reference Object Scale' as an interactive slider or numeric input widget with Shadcn components. This allows users to set real-world scaling for the AI estimations.",
+    "For the panoramic player placeholder, overlay absolute positioned DIVs with 'bounding_box' styles from the JSON. These represent detected structures (like a Door, Beam, or HVAC duct). Add absolute positioned connecting lines if possible to simulate measurements.",
+    "Use the 'material_tag' styles to color-code detected items in the data table and on the bounding boxes.",
+    "Buttons should follow the flat, high-contrast style. No borders radiuses (`rounded-none`).",
+    "Add 'data-testid' to every actionable button, input, and bounded object.",
+    "Avoid Shadcn Cards if possible. Use pure div containers with `border border-border` to achieve the naked skeleton/blueprint grid aesthetic.",
+    "Ensure `JetBrains Mono` or similar monospace font is used for all numbers, measurements, and timestamps.",
+    "Create a 'Download Report' button prominently in the top or side toolbar.",
+    "Implement an 'Export Annotated Video' CTA button as well."
+  ]
+}
