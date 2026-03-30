@@ -87,6 +87,7 @@ from services.role_based_analyzer import analyze_frame_by_role, ROLE_CONFIGS
 from services.calibration import calculate_reference_calibration, apply_measurements
 from services.depth_estimator import DepthEstimator, enhance_measurements_with_depth
 from services.visual_search import identify_unknown_item
+from services.fixture_compatibility import analyze_fixture_details, check_replacement_compatibility
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
@@ -524,6 +525,53 @@ async def add_manual_annotation(
     except Exception as e:
         logging.error(f"Error adding manual annotation: {str(e)}")
         raise HTTPException(status_code=500, detail=f"Error adding manual annotation: {str(e)}")
+
+@api_router.post("/analyze-fixture")
+async def analyze_fixture(file: UploadFile = File(...), fixture_type: str = "faucet"):
+    """Analyze a plumbing fixture in detail for replacement planning"""
+    
+    try:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            fixture_path = os.path.join(temp_dir, file.filename)
+            
+            with open(fixture_path, "wb") as buffer:
+                shutil.copyfileobj(file.file, buffer)
+            
+            analysis = await analyze_fixture_details(fixture_path, fixture_type)
+            
+            return {
+                "fixture_analysis": analysis,
+                "message": "Fixture analyzed successfully"
+            }
+    
+    except Exception as e:
+        logging.error(f"Fixture analysis error: {str(e)}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+@api_router.post("/check-replacement-compatibility")
+async def check_compatibility(
+    replacement_image: UploadFile = File(...),
+    current_fixture: str = None
+):
+    """Check if a replacement fixture is compatible with current one"""
+    
+    try:
+        import json as json_lib
+        current = json_lib.loads(current_fixture) if current_fixture else {}
+        
+        with tempfile.TemporaryDirectory() as temp_dir:
+            replacement_path = os.path.join(temp_dir, replacement_image.filename)
+            
+            with open(replacement_path, "wb") as buffer:
+                shutil.copyfileobj(replacement_image.file, buffer)
+            
+            compatibility = await check_replacement_compatibility(current, replacement_path)
+            
+            return compatibility
+    
+    except Exception as e:
+        logging.error(f"Compatibility check error: {str(e)}")
+        raise HTTPException(status_code=500, detail=str(e))
 
 @api_router.post("/identify-unknown/{video_id}/{frame_index}")
 async def identify_unknown(
